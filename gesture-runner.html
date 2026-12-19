@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Gesture Runner - Hand Controlled Endless Dodger</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  body {
+    background: #090d16;
+    color: #f8fafc;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    width: 100vw;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 600px;
+    background: #0f172a;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+  }
+  canvas#gameCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  #hud {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .hud-box {
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    backdrop-filter: blur(6px);
+    padding: 8px 14px;
+    border-radius: 12px;
+  }
+  .hud-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #94a3b8;
+  }
+  .hud-value {
+    font-size: 22px;
+    font-weight: 800;
+    color: #38bdf8;
+    font-variant-numeric: tabular-nums;
+  }
+  #cam-wrapper {
+    position: relative;
+    width: 112px;
+    height: 84px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid rgba(56, 189, 248, 0.6);
+    background: #020617;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  }
+  video#webcam {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    display: none;
+  }
+  canvas#trackerCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #cam-status {
+    position: absolute;
+    bottom: 4px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 9px;
+    font-weight: 700;
+    color: #e2e8f0;
+    background: rgba(2, 6, 23, 0.75);
+    padding: 2px 0;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 13, 22, 0.88);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    text-align: center;
+    z-index: 20;
+  }
+  .hidden {
+    display: none !important;
+  }
+  h1 {
+    font-size: 32px;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #38bdf8, #818cf8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 10px;
+  }
+  p.subtitle {
+    color: #cbd5e1;
+    font-size: 15px;
+    line-height: 1.5;
+    max-width: 360px;
+    margin-bottom: 22px;
+  }
+  .tips {
+    background: rgba(30, 41, 59, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 14px;
+    padding: 14px 18px;
+    margin-bottom: 24px;
+    text-align: left;
+    font-size: 13px;
+    color: #e2e8f0;
+    max-width: 360px;
+    width: 100%;
+  }
+  .tips div {
+    margin-bottom: 6px;
+  }
+  .tips div:last-child {
+    margin-bottom: 0;
+  }
+  .btn-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 280px;
+  }
+  button {
+    border: none;
+    border-radius: 14px;
+    padding: 15px 20px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+  }
+  button:active {
+    transform: scale(0.97);
+  }
+  button.primary {
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: #ffffff;
+    box-shadow: 0 8px 20px rgba(14, 165, 233, 0.35);
+  }
+  button.secondary {
+    background: rgba(30, 41, 59, 0.9);
+    color: #e2e8f0;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+  }
+  #error-msg {
+    color: #fda4af;
+    font-size: 13px;
+    margin-top: 12px;
+    max-width: 320px;
+  }
+  .controls-bar {
+    position: absolute;
+    bottom: 14px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .pill {
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #cbd5e1;
+    pointer-events: auto;
+  }
+  input[type="range"] {
+    vertical-align: middle;
+    width: 75px;
+    accent-color: #38bdf8;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud">
+    <div class="hud-box">
+      <div class="hud-label">Score</div>
+      <div class="hud-value" id="scoreVal">0</div>
+      <div class="hud-label" style="margin-top:4px;">Best: <span id="bestVal">0</span></div>
+    </div>
+
+    <div id="cam-wrapper">
+      <video id="webcam" autoplay playsinline muted></video>
+      <canvas id="trackerCanvas" width="112" height="84"></canvas>
+      <div id="cam-status">TOUCH MODE</div>
+    </div>
+  </div>
+
+  <div class="controls-bar">
+    <div class="pill" id="mode-indicator">Touch / Drag Active</div>
+    <div class="pill">
+      Sensitivity
+      <input type="range" id="sensSlider" min="1" max="5" value="3">
+    </div>
+  </div>
+
+  <!-- Start Screen -->
+  <div class="overlay" id="startScreen">
+    <h1>GESTURE RUNNER</h1>
+    <p class="subtitle">Move your hand <strong>left, right, up, or down</strong> in front of the camera to dodge barriers and collect energy orbs.</p>
+
+    <div class="tips">
+      <div><strong>1. Camera Control:</strong> Hold your open hand in view of the front camera and move it smoothly across the frame.</div>
+      <div><strong>2. Good Lighting:</strong> Face a light source and keep the background still for best motion/skin tracking.</div>
+      <div><strong>3. Touch Fallback:</strong> Drag anywhere on the screen if camera access is unavailable.</div>
+    </div>
+
+    <div class="btn-group">
+      <button class="primary" id="btnStartCam">Play with Hand Camera</button>
+      <button class="secondary" id="btnStartTouch">Play with Touch / Mouse</button>
+    </div>
+    <div id="error-msg"></div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div class="overlay hidden" id="gameOverScreen">
+    <h1>RUN ENDED</h1>
+    <p class="subtitle" id="finalScoreText">Final Score: 0</p>
+    <div class="btn-group">
+      <button class="primary" id="btnRestart">Play Again</button>
+      <button class="secondary" id="btnSwitchMode">Switch Camera / Touch</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const video = document.getElementById('webcam');
+  const trackerCanvas = document.getElementById('trackerCanvas');
+  const tCtx = trackerCanvas.getContext('2d', { willReadFrequently: true });
+
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const camStatus = document.getElementById('cam-status');
+  const modeIndicator = document.getElementById('mode-indicator');
+  const sensSlider = document.getElementById('sensSlider');
+  const startScreen = document.getElementById('startScreen');
+  const gameOverScreen = document.getElementById('gameOverScreen');
+  const finalScoreText = document.getElementById('finalScoreText');
+  const errorMsg = document.getElementById('error-msg');
+
+  let width = 0;
+  let height = 0;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    width = rect.width;
+    height = rect.height;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Game State
+  let running = false;
+  let useCamera = false;
+  let cameraReady = false;
+  let score = 0;
+  let bestScore = parseInt(localStorage.getItem('gesture_runner_best') || '0', 10);
+  bestVal.textContent = bestScore;
+
+  // Player state (normalized target 0..1)
+  let targetNormX = 0.5;
+  let targetNormY = 0.78;
+  const player = {
+    x: 0.5,
+    y: 0.78,
+    radius: 18,
+    trail: []
+  };
+
+  let obstacles = [];
+  let orbs = [];
+  let particles = [];
+  let stars = [];
+  let speedMultiplier = 1;
+  let spawnTimer = 0;
+  let orbTimer = 0;
+  let lastTime = 0;
+
+  // Init background stars
+  for (let i = 0; i < 55; i++) {
+    stars.push({
+      x: Math.random(),
+      y: Math.random(),
+      size: Math.random() * 2 + 0.6,
+      speed: Math.random() * 0.25 + 0.08
+    });
+  }
+
+  // Offscreen processing canvas for fast tracking
+  const procCanvas = document.createElement('canvas');
+  procCanvas.width = 64;
+  procCanvas.height = 48;
+  const pCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+  let prevFrame = null;
+
+  async function enableCamera() {
+    errorMsg.textContent = '';
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Camera API not supported in this browser or context.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      cameraReady = true;
+      useCamera = true;
+      camStatus.textContent = 'HAND TRACKING';
+      modeIndicator.textContent = 'Camera Hand Control';
+      return true;
+    } catch (err) {
+      cameraReady = false;
+      useCamera = false;
+      camStatus.textContent = 'TOUCH MODE';
+      modeIndicator.textContent = 'Touch / Drag Active';
+      errorMsg.textContent = 'Camera unavailable (' + (err.message || 'permission denied') + '). Switched to Touch/Mouse mode.';
+      return false;
+    }
+  }
+
+  function processHandTracking() {
+    if (!useCamera || !cameraReady || video.readyState < 2) {
+      tCtx.fillStyle = '#020617';
+      tCtx.fillRect(0, 0, trackerCanvas.width, trackerCanvas.height);
+      tCtx.fillStyle = '#38bdf8';
+      tCtx.beginPath();
+      tCtx.arc(targetNormX * trackerCanvas.width, targetNormY * trackerCanvas.height, 6, 0, Math.PI * 2);
+      tCtx.fill();
+      return;
+    }
+
+    const pw = procCanvas.width;
+    const ph = procCanvas.height;
+
+    // Mirror draw
+    pCtx.save();
+    pCtx.scale(-1, 1);
+    pCtx.drawImage(video, -pw, 0, pw, ph);
+    pCtx.restore();
+
+    const frame = pCtx.getImageData(0, 0, pw, ph).data;
+
+    let sumX = 0;
+    let sumY = 0;
+    let totalWeight = 0;
+
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
+        const idx = (y * pw + x) * 4;
+        const r = frame[idx];
+        const g = frame[idx + 1];
+        const b = frame[idx + 2];
+
+        // Skin tone heuristic (RGB / YCbCr inspired)
+        const isSkin = (
+          r > 75 && g > 35 && b > 20 &&
+          r > g && r > b &&
+          Math.abs(r - g) > 12
+        );
+
+        // Frame-to-frame motion weight
+        let motion = 0;
+        if (prevFrame) {
+          const dr = Math.abs(r - prevFrame[idx]);
+          const dg = Math.abs(g - prevFrame[idx + 1]);
+          const db = Math.abs(b - prevFrame[idx + 2]);
+          const diff = (dr + dg + db) / 3;
+          if (diff > 18) motion = diff;
+        }
+
+        let weight = 0;
+        if (isSkin && motion > 0) {
+          weight = 3.5 + motion * 0.08;
+        } else if (isSkin) {
+          weight = 1.2;
+        } else if (motion > 25) {
+          weight = motion * 0.05;
+        }
+
+        if (weight > 0) {
+          sumX += x * weight;
+          sumY += y * weight;
+          totalWeight += weight;
+        }
+      }
+    }
+
+    prevFrame = new Uint8ClampedArray(frame);
+
+    // Draw preview in HUD
+    tCtx.save();
+    tCtx.scale(-1, 1);
+    tCtx.drawImage(video, -trackerCanvas.width, 0, trackerCanvas.width, trackerCanvas.height);
+    tCtx.restore();
+
+    if (totalWeight > 35) {
+      const rawX = (sumX / totalWeight) / pw;
+      const rawY = (sumY / totalWeight) / ph;
+
+      // Sensitivity scaling around center
+      const sens = 1.0 + (parseInt(sensSlider.value, 10) - 1) * 0.28;
+      const mappedX = Math.max(0.06, Math.min(0.94, 0.5 + (rawX - 0.5) * sens));
+      const mappedY = Math.max(0.15, Math.min(0.92, 0.5 + (rawY - 0.5) * sens));
+
+      // Exponential smoothing
+      targetNormX += (mappedX - targetNormX) * 0.35;
+      targetNormY += (mappedY - targetNormY) * 0.35;
+
+      camStatus.textContent = 'HAND LOCKED';
+      camStatus.style.color = '#4ade80';
+    } else {
+      camStatus.textContent = 'SHOW HAND';
+      camStatus.style.color = '#fbbf24';
+    }
+
+    // Draw tracked reticle on mini camera feed
+    const rx = targetNormX * trackerCanvas.width;
+    const ry = targetNormY * trackerCanvas.height;
+    tCtx.strokeStyle = '#38bdf8';
+    tCtx.lineWidth = 2;
+    tCtx.beginPath();
+    tCtx.arc(rx, ry, 8, 0, Math.PI * 2);
+    tCtx.stroke();
+  }
+
+  // Pointer / Touch fallback controls
+  let pointerActive = false;
+  function updatePointer(clientX, clientY) {
+    if (useCamera && cameraReady) return;
+    const rect = canvas.getBoundingClientRect();
+    const nx = (clientX - rect.left) / rect.width;
+    const ny = (clientY - rect.top) / rect.height;
+    targetNormX = Math.max(0.06, Math.min(0.94, nx));
+    targetNormY = Math.max(0.15, Math.min(0.92, ny));
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    pointerActive = true;
+    updatePointer(e.clientX, e.clientY);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!pointerActive && useCamera) return;
+    if (!useCamera) {
+      updatePointer(e.clientX, e.clientY);
+    }
+  });
+  window.addEventListener('pointerup', () => {
+    pointerActive = false;
+  });
+
+  // Keyboard support
+  const keys = {};
+  window.addEventListener('keydown', (e) => { keys[e.key] = true; });
+  window.addEventListener('keyup', (e) => { keys[e.key] = false; });
+
+  function spawnObstacle() {
+    const laneCount = 4;
+    const minW = width * 0.16;
+    const maxW = width * 0.36;
+    const obsW = minW + Math.random() * (maxW - minW);
+    const obsH = 22 + Math.random() * 14;
+    const obsX = Math.random() * (width - obsW);
+    const speed = (210 + Math.random() * 90) * speedMultiplier;
+
+    obstacles.push({
+      x: obsX,
+      y: -obsH - 10,
+      w: obsW,
+      h: obsH,
+      speed: speed,
+      vx: Math.random() < 0.25 ? (Math.random() < 0.5 ? -55 : 55) : 0
+    });
+  }
+
+  function spawnOrb() {
+    const r = 11;
+    orbs.push({
+      x: r + 20 + Math.random() * (width - (r + 20) * 2),
+      y: -20,
+      r: r,
+      speed: 200 * speedMultiplier,
+      pulse: 0
+    });
+  }
+
+  function createBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 50 + Math.random() * 180;
+      particles.push({
+        x: x,
+        y: y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        life: 1.0,
+        color: color,
+        size: 2.5 + Math.random() * 3.5
+      });
+    }
+  }
+
+  function resetGame() {
+    score = 0;
+    speedMultiplier = 1;
+    obstacles = [];
+    orbs = [];
+    particles = [];
+    player.x = width * 0.5;
+    player.y = height * 0.78;
+    player.trail = [];
+    targetNormX = 0.5;
+    targetNormY = 0.78;
+    spawnTimer = 0.4;
+    orbTimer = 1.0;
+    scoreVal.textContent = '0';
+  }
+
+  function startGame() {
+    resetGame();
+    startScreen.classList.add('hidden');
+    gameOverScreen.classList.add('hidden');
+    running = true;
+    lastTime = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  function triggerGameOver() {
+    running = false;
+    createBurst(player.x, player.y, '#f43f5e', 28);
+    const finalInt = Math.floor(score);
+    if (finalInt > bestScore) {
+      bestScore = finalInt;
+      localStorage.setItem('gesture_runner_best', String(bestScore));
+      bestVal.textContent = bestScore;
+    }
+    finalScoreText.textContent = 'Score: ' + finalInt + '  |  Best: ' + bestScore;
+    gameOverScreen.classList.remove('hidden');
+  }
+
+  function circleRectCollide(cx, cy, cr, rx, ry, rw, rh) {
+    const closestX = Math.max(rx, Math.min(cx, rx + rw));
+    const closestY = Math.max(ry, Math.min(cy, ry + rh));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return (dx * dx + dy * dy) < (cr * cr);
+  }
+
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    processHandTracking();
+
+    // Keyboard nudges
+    const keySpd = 0.85 * dt;
+    if (keys['ArrowLeft'] || keys['a']) targetNormX = Math.max(0.06, targetNormX - keySpd);
+    if (keys['ArrowRight'] || keys['d']) targetNormX = Math.min(0.94, targetNormX + keySpd);
+    if (keys['ArrowUp'] || keys['w']) targetNormY = Math.max(0.15, targetNormY - keySpd);
+    if (keys['ArrowDown'] || keys['s']) targetNormY = Math.min(0.92, targetNormY + keySpd);
+
+    // Smooth player movement toward target
+    const destX = targetNormX * width;
+    const destY = targetNormY * height;
+    player.x += (destX - player.x) * Math.min(1, dt * 14);
+    player.y += (destY - player.y) * Math.min(1, dt * 14);
+
+    player.trail.push({ x: player.x, y: player.y });
+    if (player.trail.length > 14) player.trail.shift();
+
+    // Difficulty & Score progression
+    speedMultiplier = 1 + Math.min(1.6, score / 900);
+    score += dt * 18 * speedMultiplier;
+    scoreVal.textContent = Math.floor(score);
+
+    // Spawners
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnObstacle();
+      spawnTimer = Math.max(0.42, 1.15 / speedMultiplier);
+    }
+
+    orbTimer -= dt;
+    if (orbTimer <= 0) {
+      spawnOrb();
+      orbTimer = 1.6 + Math.random() * 1.2;
+    }
+
+    // Update obstacles
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      const o = obstacles[i];
+      o.y += o.speed * dt;
+      o.x += o.vx * dt;
+      if (o.x <= 0 || o.x + o.w >= width) o.vx *= -1;
+
+      if (circleRectCollide(player.x, player.y, player.radius - 3, o.x, o.y, o.w, o.h)) {
+        draw();
+        triggerGameOver();
+        return;
+      }
+      if (o.y > height + 50) obstacles.splice(i, 1);
+    }
+
+    // Update orbs
+    for (let i = orbs.length - 1; i >= 0; i--) {
+      const orb = orbs[i];
+      orb.y += orb.speed * dt;
+      orb.pulse += dt * 6;
+      const dx = player.x - orb.x;
+      const dy = player.y - orb.y;
+      if (dx * dx + dy * dy < (player.radius + orb.r) * (player.radius + orb.r)) {
+        score += 25;
+        createBurst(orb.x, orb.y, '#facc15', 14);
+        orbs.splice(i, 1);
+        continue;
+      }
+      if (orb.y > height + 30) orbs.splice(i, 1);
+    }
+
+    // Update particles & stars
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt * 2.2;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    for (const s of stars) {
+      s.y += s.speed * speedMultiplier * dt;
+      if (s.y > 1) {
+        s.y = 0;
+        s.x = Math.random();
+      }
+    }
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function draw() {
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle grid lanes
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+    ctx.lineWidth = 1;
+    const cols = 4;
+    for (let c = 1; c < cols; c++) {
+      const gx = (width / cols) * c;
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, height);
+      ctx.stroke();
+    }
+
+    // Stars
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+    for (const s of stars) {
+      ctx.fillRect(s.x * width, s.y * height, s.size, s.size);
+    }
+
+    // Orbs
+    for (const orb of orbs) {
+      const glowR = orb.r + Math.sin(orb.pulse) * 3;
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, glowR + 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Obstacles
+    for (const o of obstacles) {
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.roundRect(o.x, o.y, o.w, o.h, 8);
+      ctx.fill();
+
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Player trail
+    for (let i = 0; i < player.trail.length; i++) {
+      const t = player.trail[i];
+      const ratio = (i + 1) / player.trail.length;
+      ctx.fillStyle = 'rgba(56, 189, 248, ' + (ratio * 0.35) + ')';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, player.radius * ratio * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Player ship/orb
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Button handlers
+  document.getElementById('btnStartCam').addEventListener('click', async () => {
+    await enableCamera();
+    startGame();
+  });
+
+  document.getElementById('btnStartTouch').addEventListener('click', () => {
+    useCamera = false;
+    camStatus.textContent = 'TOUCH MODE';
+    modeIndicator.textContent = 'Touch / Drag Active';
+    startGame();
+  });
+
+  document.getElementById('btnRestart').addEventListener('click', () => {
+    startGame();
+  });
+
+  document.getElementById('btnSwitchMode').addEventListener('click', async () => {
+    if (useCamera) {
+      useCamera = false;
+      camStatus.textContent = 'TOUCH MODE';
+      modeIndicator.textContent = 'Touch / Drag Active';
+      startGame();
+    } else {
+      await enableCamera();
+      startGame();
+    }
+  });
+
+  // Initial static render
+  draw();
+})();
+</script>
+</body>
+</html>
